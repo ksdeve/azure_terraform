@@ -1,0 +1,90 @@
+---
+# Install Docker, start service, install nginx, deploy two pages and run a container
+- name: Update apt cache
+  apt:
+    update_cache: yes
+  when: ansible_os_family == "Debian"
+
+- name: Install packages for Docker
+  apt:
+    name:
+      - apt-transport-https
+      - ca-certificates
+      - curl
+      - gnupg-agent
+      - software-properties-common
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Add Docker GPG key
+  apt_key:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Add Docker repo
+  apt_repository:
+    repo: deb [arch=amd64] https://download.docker.com/linux/ubuntu {{ ansible_lsb.codename }} stable
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Install docker-ce
+  apt:
+    name: docker-ce
+    state: present
+    update_cache: yes
+  when: ansible_os_family == "Debian"
+
+- name: Ensure docker service is started and enabled
+  service:
+    name: docker
+    state: started
+    enabled: true
+
+- name: Install nginx
+  apt:
+    name: nginx
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Ensure nginx is started and enabled
+  service:
+    name: nginx
+    state: started
+    enabled: true
+
+- name: Create docker content directory
+  file:
+    path: /srv/docker_content
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Copy Docker-served page
+  copy:
+    src: hello_docker.html
+    dest: /srv/docker_content/index.html
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Copy Nginx-served page
+  copy:
+    src: hello_nginx.html
+    dest: /var/www/html/index.html
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Ensure Docker nginx container is present
+  shell: |
+    if [ -z "$(docker ps -a -q -f name=docker_nginx)" ]; then
+      docker run -d --name docker_nginx -p 8080:80 -v /srv/docker_content:/usr/share/nginx/html:ro nginx:alpine
+    else
+      if [ -z "$(docker ps -q -f name=docker_nginx)" ]; then
+        docker start docker_nginx
+      fi
+    fi
+  args:
+    executable: /bin/bash
